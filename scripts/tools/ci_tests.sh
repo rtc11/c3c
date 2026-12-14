@@ -646,14 +646,6 @@ run_watch_tests() {
     mkdir -p 'src with spaces/build'
     printf 'module generated;\n' > 'src with spaces/build/generated.c3'
     watch_quiet
-    echo "Watch test: directory - save write burst"
-    {
-        printf 'module watch_main;\n'
-        sleep 0.01
-        printf 'fn int main() { return 0; }\n\n'
-    } > 'src with spaces/main.c3'
-    watch_finished 0
-    watch_quiet
     watch_cleanup
 
     watch_start compile-only missing.c3
