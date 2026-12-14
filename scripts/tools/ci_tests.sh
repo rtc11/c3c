@@ -488,7 +488,7 @@ run_watch_tests() {
     "$C3C_BIN" utest
     mkdir -p "$MY_WORK_DIR"
     cd "$MY_WORK_DIR"
-    local WATCH_PID="" WATCH_NOISE_PID="" WATCH_RUNS=0 WATCH_LOG="$MY_WORK_DIR/watch.log"
+    local WATCH_PID="" WATCH_NOISE_PID="" WATCH_RUNS=0 WATCH_LOG="$MY_WORK_DIR/watch.log" WATCH_CASE=""
     local WATCH_BACKEND=()
     if [[ "$C3_BACKEND" != "llvm" ]]; then WATCH_BACKEND=("--backend=$C3_BACKEND"); fi
 
@@ -514,17 +514,20 @@ run_watch_tests() {
 
     watch_start() {
         WATCH_RUNS=0
-        "$C3C_BIN" "${WATCH_BACKEND[@]}" -v "$@" --watch > "$WATCH_LOG" 2>&1 &
+        WATCH_CASE="$*"
+        echo "Watch test: $WATCH_CASE"
+        : > "$WATCH_LOG"
+        "$C3C_BIN" "${WATCH_BACKEND[@]}" -v "$@" --watch >> "$WATCH_LOG" 2>&1 &
         WATCH_PID=$!
     }
 
     watch_finished() {
-        local expected=$1 count i
+        local expected=$1 count i run=$((WATCH_RUNS + 1))
         for ((i = 0; i < 1800; i++)); do
             count=$(grep -c '^Watching for changes\.$' "$WATCH_LOG" || true)
             if [ "$count" -gt "$WATCH_RUNS" ]; then
-                WATCH_RUNS=$((WATCH_RUNS + 1))
-                if [ "$(grep '^Watch: build finished (' "$WATCH_LOG" | sed -n "${WATCH_RUNS}p")" = "Watch: build finished ($expected)." ]; then
+                if [ "$(grep '^Watch: build finished (' "$WATCH_LOG" | sed -n "${run}p")" = "Watch: build finished ($expected)." ]; then
+                    WATCH_RUNS=$run
                     return
                 fi
                 break
@@ -533,7 +536,7 @@ run_watch_tests() {
             sleep 0.1
         done
         cat "$WATCH_LOG"
-        echo "::error::Watch build $((WATCH_RUNS + 1)) did not finish with status $expected."
+        echo "::error::Watch test '$WATCH_CASE': build $run did not finish with status $expected (watcher PID $WATCH_PID)."
         return 1
     }
 
@@ -543,7 +546,7 @@ run_watch_tests() {
         count=$(grep -c '^Watching for changes\.$' "$WATCH_LOG" || true)
         if [ "$count" -ne "$WATCH_RUNS" ] || ! kill -0 "$WATCH_PID" 2>/dev/null; then
             cat "$WATCH_LOG"
-            echo "::error::Unexpected watch rebuild or exit."
+            echo "::error::Watch test '$WATCH_CASE': unexpected rebuild or exit (expected $WATCH_RUNS completed builds, found $count)."
             return 1
         fi
     }
@@ -557,7 +560,7 @@ run_watch_tests() {
             sleep 0.1
         done
         cat "$WATCH_LOG"
-        echo "::error::Watcher did not produce '$text'."
+        echo "::error::Watch test '$WATCH_CASE': watcher did not produce '$text'."
         return 1
     }
 
@@ -616,6 +619,7 @@ run_watch_tests() {
     cp main.c3 'src with spaces/main.c3'
     watch_start compile-only 'src with spaces' --build-dir 'src with spaces/build'
     watch_finished 0
+    echo "Watch test: directory - syntax error and recovery"
     printf 'invalid source\n' > replacement.tmp
     mv replacement.tmp 'src with spaces/main.c3'
     watch_finished 1
@@ -623,20 +627,26 @@ run_watch_tests() {
     mv replacement.tmp 'src with spaces/main.c3'
     watch_finished 0
     watch_quiet
+    echo "Watch test: directory - identical atomic save"
     cp main.c3 replacement.tmp
     mv replacement.tmp 'src with spaces/main.c3'
     watch_quiet
+    echo "Watch test: directory - add nested source"
     mkdir -p 'src with spaces/new/nested'
     printf 'module extra;\n' > replacement.tmp
     mv replacement.tmp 'src with spaces/new/nested/extra.c3'
     watch_finished 0
+    echo "Watch test: directory - rename source"
     mv 'src with spaces/new/nested/extra.c3' 'src with spaces/new/nested/renamed.c3'
     watch_finished 0
+    echo "Watch test: directory - delete source"
     rm 'src with spaces/new/nested/renamed.c3'
     watch_finished 0
+    echo "Watch test: directory - excluded output"
     mkdir -p 'src with spaces/build'
     printf 'module generated;\n' > 'src with spaces/build/generated.c3'
     watch_quiet
+    echo "Watch test: directory - save write burst"
     {
         printf 'module watch_main;\n'
         sleep 0.01
