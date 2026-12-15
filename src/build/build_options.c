@@ -2294,28 +2294,6 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 				FAIL_WITH_ERR("--watch requires a build, compile, run, test or library command.");
 		}
 	}
-	if (build_options.arch_os_target_override == ANDROID_AARCH64 ||
-	    build_options.arch_os_target_override == ANDROID_X86_64)
-	{
-		if (!build_options.android.ndk_path)
-		{
-			const char *ndk_path = getenv("ANDROID_NDK");
-			if (!ndk_path)
-			{
-				BuildOptions options = build_options; // Copy
-				ndk_path = fetch_android_ndk(&options);
-				if (!ndk_path)
-				{
-					error_exit("Can't find Android NDK, please set --android-ndk.");
-				}
-			}
-			build_options.android.ndk_path = strdup(ndk_path);
-		}
-		if (build_options.android.api_version <= 0)
-		{
-			build_options.android.api_version = 30; // 30 = Android 11
-		}
-	}
 	debug_log = build_options.verbosity_level > 2;
 	return build_options;
 }
